@@ -2,7 +2,7 @@
 # IKB21403 – Chapter 5: Enumeration Technical Report
 
 * **Name:** MUHAMMAD AFIF HIDAYATULLAH BIN HASBULLAH
-* **Class:** IKB21403 – Vulnerability Analysis (`L02-B04`)
+* **Class:** IKB21403 – Vulnerability Analysis (`L02-B02`)
 * **Environment:**
   * **Attacker Machine(s):** Windows (Zenmap / CMD) & Kali Linux
   * **Primary Target Machine:** Metasploitable 2 (`192.168.100.96`)
@@ -128,7 +128,10 @@
     nmap --script smb-os-discovery -p445 192.168.100.96
     nmap --script smb-enum-users -p445 192.168.100.96
     ```
-  * Screenshot: `![Challenge 11 Evidence](images/ch11_smb_nse.png)`
+  * Screenshot: <br> <img width="681" height="475" alt="image" src="https://github.com/user-attachments/assets/2e6de583-966b-4acc-8d3d-302988fa43d5" /> <br/>
+  <img width="676" height="361" alt="image" src="https://github.com/user-attachments/assets/136def7f-c0f9-4d3a-bc45-ab93787bb13a" /> <br>
+
+
 * **Limitations (Interpretation/Analysis):** Results depend on SMB access policies, SMB signing, and whether unauthenticated/guest sessions are permitted. Hardened systems may block user enumeration scripts.
 
 ### Challenge 12 – Enum4linux
@@ -136,7 +139,8 @@
 * **Findings:** Executed `enum4linux -a` against `192.168.100.96` to aggregate NetBIOS information, users, groups, password policies, and SMB shares (`IPC$`, `ADMIN$`, etc.).
 * **Evidence:**
   * Command: `enum4linux -a 192.168.100.96`
-  * Screenshot: `![Challenge 12 Evidence](images/ch12_enum4linux.png)`
+  * Screenshot: <br><img width="773" height="100" alt="image" src="https://github.com/user-attachments/assets/4c353064-38a5-49a5-af0a-1589a8697856" /> <br/> Command <br> <img width="786" height="453" alt="image" src="https://github.com/user-attachments/assets/1ce31d1a-f1b6-4961-a477-bbc154a11cdc" /> <br/> Session Check and OS Info <br> <img width="788" height="508" alt="image" src="https://github.com/user-attachments/assets/1fe78daa-74b4-4438-b845-e34b0f596e86" /> <br/> Shares and Access <br> <img width="782" height="726" alt="image" src="https://github.com/user-attachments/assets/30b482ee-d8f7-4592-b355-c7026a426890" /> <br/> RID cycling or Users
+
 * **Limitations (Interpretation/Analysis):** Produces verbose output and relies on legacy SMB/RPC null sessions; modern Windows and hardened Samba configurations often restrict or return empty sections.
 
 ### Challenge 13 – NFS Exports
@@ -144,8 +148,8 @@
 * **Findings:** Queried exported Network File System (NFS) shares and permitted client networks on `192.168.100.96`.
 * **Evidence:**
   * Command: `showmount -e 192.168.100.96`
-  * Screenshot: `![Challenge 13 Evidence](images/ch13_nfs.png)`
-* **Limitations (Interpretation/Analysis):** Listing an export via `showmount -e` does not guarantee mount access; actual mounting may still be restricted by host ACLs, firewalls, or `root_squash`.
+  * Screenshot: <br><img width="276" height="92" alt="image" src="https://github.com/user-attachments/assets/f1cafaf9-2cc7-4346-8edc-06e97ed828aa" />
+* **Limitations (Interpretation/Analysis):** A wildcard export listing does not by itself prove mountability or write access; actual mounting can still be restricted by `root_squash`, export flags, or firewall rules.
 
 ### Challenge 14 – SNMP NSE
 
