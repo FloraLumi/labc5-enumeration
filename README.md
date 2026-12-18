@@ -29,25 +29,16 @@
 * **Limitations (Interpretation/Analysis):** The `-F` flag scans only the top 100 TCP ports and does not run UDP scans (`-sU`) or version detection (`-sV`), so services on non-standard ports or UDP sockets will be missed.
 
 ### Challenge 3 – DNS Records
-* **Findings:** Queried public DNS records for `google.com` to map `A` (IPv4), `AAAA` (IPv6), `MX` (mail exchangers), and `NS` (authoritative name servers), noting that `dig` is unavailable by default on Windows CMD.
+* **Findings:** Queried DNS records for `google.com` via `192.168.100.1`, mapping `A` (IPv4), `AAAA` (IPv6), `SOA`, `HTTPS`, `NS` (`ns1.google.com`–`ns4.google.com`), and `MX` (`10 smtp.google.com`) records.
 * **Evidence:**
-  * Commands (Windows CMD):
-    ```cmd
-    nslookup google.com
-    nslookup -type=AAAA google.com
-    nslookup -type=MX google.com
-    nslookup -type=NS google.com
-    ```
   * Commands (Kali Linux):
     ```bash
+    nslookup google.com
     dig ANY google.com
     dig MX google.com
-    dig A google.com
-    dig AAAA google.com
-    dig NS google.com
     ```
   * Screenshot: <br> <img width="295" height="285" alt="Screenshot 2026-12-17 201751" src="https://github.com/user-attachments/assets/1a70b056-328b-4cb7-8cdf-f7b17b8f263c" /> <img width="916" height="582" alt="Screenshot 2026-12-17 201802" src="https://github.com/user-attachments/assets/0a5ec202-a45b-4a8c-a927-7f98a1693bcf" /> <img width="568" height="345" alt="Screenshot 2026-12-17 201817" src="https://github.com/user-attachments/assets/68d79a51-5167-4c40-9146-e073f5dde180" />
-* **Limitations (Interpretation/Analysis):** `dig` is not installed by default on Windows Command Prompt (`'dig' is not recognized...`), requiring `nslookup` or PowerShell's `Resolve-DnsName` on Windows or running `dig` on Kali Linux. Public DNS also exposes only external records, and `ANY` queries are frequently restricted or truncated by modern DNS servers.
+* **Limitations (Interpretation/Analysis):** Results reflect non-authoritative/cached responses from `192.168.100.1` rather than direct authoritative queries, and `ANY` queries can still be truncated or restricted by other resolvers (also, `dig` is not installed by default on Windows CMD, where `nslookup` or `Resolve-DnsName` is used instead)
 
 ### Challenge 4 – SNMPwalk
 * **Findings:** Attempted SNMPv1 enumeration against UDP port 161 on `192.168.100.96` using the default `public` community string. UDP port 161 was **closed / not responding**, so no MIB data was exposed.
@@ -152,183 +143,74 @@
 * **Limitations (Interpretation/Analysis):** A wildcard export listing does not by itself prove mountability or write access; actual mounting can still be restricted by `root_squash`, export flags, or firewall rules.
 
 ### Challenge 14 – SNMP NSE
-
-* **Findings:** Attempted Nmap SNMP NSE scripts against UDP port 161 on `192.168.100.96`; no SNMP data was returned because UDP 161 was closed.
+* **Findings:** Attempted `snmp-sysdescr` and `snmp-processes` against `192.168.100.96` (`161/udp`); both scans reported `161/udp closed snmp` with no script output, and also surfaced MAC `08:00:27:B8:77:5B` (Oracle VirtualBox).
 * **Evidence:**
-  * Commands:
+  * Commands: `sudo nmap -sU -p 161 --script snmp-sysdescr 192.168.100.96` and `sudo nmap -sU -p 161 --script snmp-processes 192.168.100.96`
+  * Screenshots: <br><img width="552" height="215" alt="image" src="https://github.com/user-attachments/assets/97bbf64d-7db7-41ce-8645-4329678b8b7a" /> <br/> snpm-sysdescr <br> <img width="539" height="189" alt="image" src="https://github.com/user-attachments/assets/3794cc3c-e08c-4f32-bf57-20d0abef0bd0" /> <br/> snmp-processes <br>
+* **Limitations (Interpretation/Analysis):** A closed UDP 161 port prevents SNMPv1/v2c NSE enumeration here, though it does not rule out SNMP on non-default ports, authenticated SNMPv3, or host/network-level filtering.
 
-    ```bash
-    nmap -sU -p161 --script snmp-sysdescr 192.168.100.96
-    nmap -sU -p161 --script snmp-processes 192.168.100.96
-    ```
-  * Screenshot: `![Challenge 14 Evidence](images/ch14_snmp_nse.png)`
-* **Limitations (Interpretation/Analysis):** UDP scans can be slow and produce `open|filtered` states if ICMP unreachable replies are dropped. Because UDP 161 was closed on `192.168.100.96`, no process or `sysDescr` data was returned.
 
 ### Challenge 15 – DNS Zone Transfer
 
-* **Findings:** Tested whether a DNS server permits unauthorized zone replication (`AXFR`) to dump domain hostnames and records.
+* **Findings:** Tested unauthorized DNS zone replication (`AXFR`) against `google.com` across `ns1.google.com`–`ns4.google.com`; all transfers were denied (`; Transfer failed.` in `dig` and `Zone Transfer Failed` in `dnsrecon`), with IPv4 `TCP/53` open on the name servers and IPv6 `TCP/53` reported as filtered/blocked.
 * **Evidence:**
   * Commands:
-
     ```bash
-    dig axfr <DOMAIN> @<DNS_SERVER>
-    dnsrecon -d <DOMAIN> -t axfr
+    dig axfr google.com @ns1.google.com
+    dnsrecon -d google.com -t axfr
     ```
-  * Screenshot: `![Challenge 15 Evidence](images/ch15_zone_transfer.png)`
-* **Limitations (Interpretation/Analysis):** Properly secured DNS servers deny `AXFR` to untrusted clients (`Transfer failed`). Zone transfers also expose only records inside the queried zone.
+  * Screenshots: <br>
+   <img width="772" height="133" alt="image" src="https://github.com/user-attachments/assets/b97c9f57-cbd2-48ba-b2c1-be23eed59381" />
+   <br/> dig AXFR
+  <br>
+   <img width="599" height="611" alt="image" src="https://github.com/user-attachments/assets/d9b99219-94e6-406b-b2c4-b0e1417731cb" />
+   <br/> dnsrecon
+
+* **Limitations (Interpretation/Analysis):** A denied `AXFR` confirms zone-transfer hardening rather than proving the absence of subdomains or internal DNS records, and the IPv6 `TCP/53` filtered errors can reflect local IPv6 routing/connectivity limits rather than server-side policy.
 
 ### Challenge 16 – Version Detection
 
-* **Findings:** Ran Nmap service/version detection against `192.168.100.96` to fingerprint software versions across open TCP ports (SSH, HTTP, FTP, SQL, etc.).
+* **Findings:** Fingerprinted 23 open TCP ports on `192.168.100.96` (`metasploitable.localdomain` / `irc.Metasploitable.LAN`, MAC `08:00:27:B8:77:5B`), including `21/tcp` (`vsftpd 2.3.4`), `22/tcp` (`OpenSSH 4.7p1 Debian 8ubuntu1`), `23/tcp` (`Linux telnetd`), `25/tcp` (`Postfix smtpd`), `53/tcp` (`ISC BIND 9.4.2`), `80/tcp` (`Apache httpd 2.2.8`), `139/445/tcp` (`Samba smbd 3.X - 4.X`), `1524/tcp` (`Metasploitable root shell`), `2049/tcp` (`nfs 2-4`), `3306/tcp` (`MySQL 5.0.51a-3ubuntu5`), `5432/tcp` (`PostgreSQL DB 8.3.0 - 8.3.7`), `6667/tcp` (`UnrealIRCd`), and `8180/tcp` (`Apache Tomcat/Coyote JSP engine 1.1`).
 * **Evidence:**
   * Command: `nmap -sV 192.168.100.96`
-  * Screenshot: `![Challenge 16 Evidence](images/ch16_nmap_sv.png)`
-* **Limitations (Interpretation/Analysis):** Active version probing generates noticeable traffic/alerts and may misidentify custom, wrapped, or heavily modified services.
+  * Screenshot: <br> <img width="769" height="479" alt="image" src="https://github.com/user-attachments/assets/8b5e083d-d8be-48d7-9450-b7521b8b92f7" />
+
+* **Limitations (Interpretation/Analysis):** Active version probing generates noticeable traffic/alerts and may misidentify custom, wrapped, or banner-spoofed daemons; `139/445/tcp` only reported a `3.X - 4.X` range rather than an exact patch build, and UDP-only or filtered ports are excluded without explicit UDP flags.
+
 
 ### Challenge 17 – OS Detection
 
-* **Findings:** Performed Nmap TCP/IP stack OS fingerprinting against `192.168.100.96` to obtain an OS guess and confidence percentage.
+* **Findings:** TCP/IP OS fingerprinting against `192.168.100.96` (MAC `08:00:27:B8:77:5B`, 1 hop) identified `Linux 2.6.X` (`Linux 2.6.9 - 2.6.33`, `cpe:/o:linux:linux_kernel:2.6`) and confirmed 23 open TCP ports.
 * **Evidence:**
-  * Command: `sudo nmap -O 192.168.100.96`
-  * Screenshot: `![Challenge 17 Evidence](images/ch17_nmap_os.png)`
-* **Limitations (Interpretation/Analysis):** Requires raw socket privileges (`sudo`/`root`) and ideally both an open and a closed port. Firewalls, NAT, or load balancers can reduce fingerprint accuracy.
-
+  * Command: `nmap -O 192.168.100.96`
+  * Screenshot: <br> <img width="639" height="517" alt="image" src="https://github.com/user-attachments/assets/a6988255-5093-4b29-8754-1e7c8bd06334" />
+* **Limitations (Interpretation/Analysis):** Stack-based OS guesses are range estimates rather than exact patch builds, and filtering or NAT can reduce accuracy.
+* 
 ### Challenge 18 – Finger Enumeration
 
-* **Findings:** Queried the legacy `finger` service on `192.168.100.96` to check whether logged-in users were disclosed.
+* **Findings:** Queried the `finger` service on `192.168.100.96`, which returned `finger: connect: Connection refused`, confirming the service is disabled or not listening rather than disclosing logged-in users.
 * **Evidence:**
   * Command: `finger @192.168.100.96`
-  * Screenshot: `![Challenge 18 Evidence](images/ch18_finger.png)`
-* **Limitations (Interpretation/Analysis):** The `finger` daemon (TCP 79) is deprecated and disabled on most modern systems, so a connection refused message is common.
+  * Screenshot: <br> <img width="273" height="54" alt="image" src="https://github.com/user-attachments/assets/184a9205-4deb-4c53-8410-543df5196d8c" />
+* **Limitations (Interpretation/Analysis):** A refused connection on TCP port 79 indicates the daemon is inactive or rejected at the host/firewall level; it does not prove accounts do not exist or rule out enumeration via other protocols.
 
 ### Challenge 19 – RPC Info
 
-* **Findings:** Queried the RPC portmapper on `192.168.100.96` to list registered RPC programs (`portmapper`, `mountd`, `nfs`, `status`, etc.) and their dynamic ports.
+* **Findings:** Queried the RPC portmapper on `192.168.100.96` (port 111, TCP/UDP v2), confirming active RPC services including `status` (v1, UDP 41318 / TCP 59758), `nfs` (v2–v4, TCP/UDP 2049), `nlockmgr` (v1/v3/v4, UDP 54158 / TCP 59769), and `mountd` (v1–v3, UDP 46969 / TCP 48927).
 * **Evidence:**
   * Command: `rpcinfo -p 192.168.100.96`
-  * Screenshot: `![Challenge 19 Evidence](images/ch19_rpcinfo.png)`
-* **Limitations (Interpretation/Analysis):** Applies only to hosts running RPC/portmapper services; if port 111 is filtered or RPC is disabled, no program table is returned.
+  * Screenshot: <br> <img width="299" height="337" alt="image" src="https://github.com/user-attachments/assets/15e90f0e-42f5-420b-9858-75e7dc631896" />
+
+* **Limitations (Interpretation/Analysis):** Portmapper output reflects services registered at scan time and does not verify authentication controls, export permissions, or exploitability; dynamic ports (`mountd`, `nlockmgr`, `status`) can shift across restarts or firewall rules.
+
 
 ### Challenge 20 – DNSSEC Enumeration
 
-* **Findings:** Used Nmap's `dns-nsec-enum` script against a DNSSEC-signed domain to test for `NSEC` chain disclosure of zone records.
+* **Findings:** Ran `nmap --script dns-nsec-enum` against `google.com` (`142.250.193.238`, IPv6 `2404:6800:4001:804::200e`, rDNS `del11s18-in-f14.1e100.net`), observing only `80/tcp` and `443/tcp` open with no `NSEC` chain output disclosed.
 * **Evidence:**
-  * Command: `nmap --script dns-nsec-enum <DOMAIN>`
-  * Screenshot: `![Challenge 20 Evidence](images/ch20_dnssec.png)`
-* **Limitations (Interpretation/Analysis):** Effective only on zones using DNSSEC with `NSEC`. Domains without DNSSEC or using hashed `NSEC3` records will not reveal plain-text adjacent names.
-
----
-
-### Challenge 21 – Windapsearch LDAP
-
-* **Findings:** Used `windapsearch.py` to query Active Directory LDAP groups (`Domain Admins`, `Enterprise Admins`, `Schema Admins`, `Domain Users`) to identify privileged accounts.
-* **Evidence:**
-  * Command: `python3 windapsearch.py -d domain.local -u <USER> -p <PASS> --groups`
-  * Screenshot: `![Challenge 21 Evidence](images/ch21_windapsearch.png)`
-* **Limitations (Interpretation/Analysis):** Requires reachable Active Directory/LDAP infrastructure and valid credentials; not applicable to standalone non-domain Linux VMs such as default Metasploitable 2.
-
-### Challenge 22 – Correlation Table
-
-* **Findings:** Correlated discovered usernames, groups, and service notes across at least three independent enumeration sources (SMB, LDAP, SNMP) into a single table.
-* **Evidence:**
-
-| Source | Username | Group | Notes |
-| :--- | :--- | :--- | :--- |
-| SMB | `user1` | `domain users` | From `enum4linux` |
-| LDAP | `admin` | `Domain Admins` | From `ldapsearch` |
-| SNMP | `serviceuser` | N/A | From `sysDescr` |
-
-  * Screenshot: `![Challenge 22 Evidence](images/ch22_correlation.png)`
-* **Limitations (Interpretation/Analysis):** Correlation quality depends on the completeness of each source scan; missing services (e.g., closed SNMP/LDAP on `192.168.100.96`) leave gaps in cross-source identity mapping.
-
-### Challenge 23 – DNS Cache Snooping
-
-* **Findings:** Sent non-recursive DNS queries (`+norecurse`) to determine whether a resolver already held cached answers for specific domains (IP returned = cached; `NXDOMAIN`/empty = not cached).
-* **Evidence:**
-  * Command: `dig example.com @<DNS_SERVER> +norecurse`
-  * Screenshot: `![Challenge 23 Evidence](images/ch23_dns_snoop.png)`
-* **Limitations (Interpretation/Analysis):** Shows only whether the resolver cached the entry—not which individual client queried it. Servers that disable external or non-recursive cache queries block snooping.
-
-### Challenge 24 – Wireshark OS Detection
-
-* **Findings:** Captured and inspected TCP `SYN/ACK` packets in Wireshark to passively fingerprint the OS via TTL and TCP Window Size (e.g., `TTL=64` → Linux; `WinSize=5840` → Linux kernel 2.6).
-* **Evidence:**
-  * Wireshark Filter: `tcp.flags.syn == 1 && tcp.flags.ack == 1`
-  * Screenshot: `![Challenge 24 Evidence](images/ch24_wireshark_os.png)`
-* **Limitations (Interpretation/Analysis):** Requires capturing traffic on the same segment/tap, and TCP window scaling or tuned network stacks can alter observed window sizes.
-
-### Challenge 25 – IKE Scan VPN Fingerprinting
-
-* **Findings:** Probed an IPsec/IKE endpoint (UDP 500) to identify supported authentication (`PSK`/`RSA`), hash (`SHA1`/`SHA256`), and encryption (`AES128`/`AES256`) parameters.
-* **Evidence:**
-  * Command: `ike-scan 192.168.100.96`
-  * Screenshot: `![Challenge 25 Evidence](images/ch25_ike_scan.png)`
-* **Limitations (Interpretation/Analysis):** Applies only to hosts running an IKE/IPsec VPN gateway and may be silently dropped or rate-limited by firewalls.
-
-### Challenge 26 – Full Enumeration Profile
-
-* **Findings:** Consolidated all 10 required enumeration areas for `192.168.100.96`:
-1. Open ports
-2. OS fingerprint
-3. Service versions
-4. SMB users/shares
-5. DNS architecture
-6. LDAP users/groups
-7. NFS exports
-8. SNMP info
-9. NTP topology
-10. RPC services
-* **Evidence:**
-  * Screenshot / Combined Report Reference: `![Challenge 26 Evidence](images/ch26_full_profile.png)`
-* **Limitations (Interpretation/Analysis):** Single lab VMs rarely expose all 10 services simultaneously; inactive services (such as SNMP, LDAP, and NTP on `192.168.100.96`) are documented as closed/unavailable rather than omitted.
-
-### Challenge 27 – IPv6 Discovery
-
-* **Findings:** Scanned the target IPv6 address with `-6 -O` to check IPv6 reachability, OS fingerprint, and open IPv6-enabled services.
-* **Evidence:**
-  * Command: `sudo nmap -6 -O <TARGET_IPv6>`
-  * Screenshot: `![Challenge 27 Evidence](images/ch27_ipv6.png)`
-* **Limitations (Interpretation/Analysis):** Requires active IPv6 addressing and routing; hosts running IPv4-only or link-local-only IPv6 without interface scope will not respond.
-
-### Challenge 28 – NTP Trace
-
-* **Findings:** Traced the NTP synchronization hierarchy upstream across strata (e.g., stratum 3 → stratum 2 → stratum 1 GPS source).
-* **Evidence:**
-  * Command: `ntptrace 192.168.100.96`
-  * Screenshot: `![Challenge 28 Evidence](images/ch28_ntptrace.png)`
-* **Limitations (Interpretation/Analysis):** Fails when NTP is inactive on the target, when control queries are restricted, or when an isolated lab network has no upstream time chain.
-
-### Challenge 29 – SMTP Enumeration via Nmap
-
-* **Findings:** Ran Nmap NSE SMTP scripts against port 25 on `192.168.100.96` to test user enumeration (`smtp-enum-users`) and open relay status (`smtp-open-relay`).
-* **Evidence:**
-  * Commands:
-
-    ```bash
-    nmap -p25 --script smtp-enum-users 192.168.100.96
-    nmap -p25 --script smtp-open-relay 192.168.100.96
-    ```
-  * Screenshot: `![Challenge 29 Evidence](images/ch29_smtp_nse.png)`
-* **Limitations (Interpretation/Analysis):** Wordlist-based enumeration depends on dictionary coverage and server response behavior; open relay probes may be rejected by access controls or anti-abuse policies.
-
-### Challenge 30 – Final CTF Enumeration
-
-* **Findings:** Synthesized multi-protocol findings across the 13 target categories:
-  - [ ] OS identified (e.g., Linux – Ubuntu/Debian)
-  - [ ] Open ports mapped
-  - [ ] SMB guest/anonymous login checked
-  - [ ] SNMP `public` string checked *(closed on `192.168.100.96`)*
-  - [ ] DNS zone transfer tested
-  - [ ] LDAP anonymous bind checked *(closed on `192.168.100.96`)*
-  - [ ] NFS exports checked (e.g., `/home`)
-  - [ ] SMTP `VRFY` / `EXPN` tested *(`252` / `502` on `192.168.100.96`)*
-  - [ ] IKE scan tested for PSK support
-  - [ ] IPv6 responsiveness checked
-  - [ ] NTP upstream servers checked *(not running on `192.168.100.96`)*
-* **Evidence:**
-  * Combined outputs and screenshots from Challenges 1–29.
-  * Screenshot: `![Challenge 30 Evidence](images/ch30_ctf_summary.png)`
-* **Limitations (Interpretation/Analysis):** Enumeration maps exposed services, configurations, and potential entry points, but does not by itself verify exploitability or full post-exploitation impact without authorized vulnerability validation.
+  * Command: `nmap --script dns-nsec-enum google.com`
+  * Screenshot: <br> <img width="510" height="177" alt="image" src="https://github.com/user-attachments/assets/ce812942-b449-4efa-b435-f4fd8f68861c" />
+* **Limitations (Interpretation/Analysis):** `dns-nsec-enum` only enumerates zones signed with `NSEC` (not unsigned domains or `NSEC3`-hashed zones), and running it against a host IP/domain rather than an authoritative DNS server on UDP/TCP 53 can yield no zone-walking results.
 
 ## Summary & Remediation
 
